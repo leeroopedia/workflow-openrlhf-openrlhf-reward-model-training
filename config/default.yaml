@@ -1,0 +1,64 @@
+# =============================================================================
+# Reward Model Training - Default Configuration
+# =============================================================================
+# Based on OpenRLHF's reward model training pipeline.
+# Override any parameter via CLI: python scripts/train.py --learning_rate 1e-5
+
+# --- Model ---
+model:
+  pretrain: "OpenRLHF/Llama-3-8b-sft-mixture"   # Base model (typically an SFT checkpoint)
+  value_head_prefix: "score"                      # Name of the reward head linear layer
+  param_dtype: "bf16"                             # Model precision: bf16 or fp16
+  attn_implementation: "flash_attention_2"        # Attention backend
+
+# --- Dataset ---
+dataset:
+  path: "OpenRLHF/preference_dataset_mixture2_and_safe_pku"
+  eval_path: null                                 # If null, 1% of train data is used for eval
+  chosen_key: "chosen"                            # Key for preferred responses
+  rejected_key: "rejected"                        # Key for dispreferred responses
+  prompt_key: null                                # Key for prompts (null = inferred from chosen/rejected)
+  max_len: 8192                                   # Maximum sequence length
+  max_samples: 1000000                            # Maximum number of training samples
+  apply_chat_template: true                       # Apply HuggingFace chat template
+  dataset_split: "train"
+  eval_split: "train"
+
+# --- Training ---
+training:
+  max_epochs: 1                                   # Typically 1 to avoid overfitting
+  learning_rate: 9e-6                             # Higher than SFT (typical: 5e-6 to 2e-5)
+  train_batch_size: 256                           # Global batch size
+  micro_train_batch_size: 1                       # Per-GPU batch size
+  lr_scheduler: "cosine_with_min_lr"              # LR schedule
+  lr_warmup_ratio: 0.03                           # Warmup fraction of total steps
+  max_norm: 1.0                                   # Gradient clipping norm
+  adam_betas: [0.9, 0.95]                         # Adam optimizer betas
+  weight_decay: 0.0                               # L2 regularization
+  loss: "sigmoid"                                 # Loss function: "sigmoid" or "logexp"
+
+# --- DeepSpeed ---
+deepspeed:
+  zero_stage: 3                                   # ZeRO optimization stage (3 recommended)
+  adam_offload: false                             # Offload optimizer to CPU
+  gradient_checkpointing: true                   # Trade compute for memory
+
+# --- LoRA (optional, set lora_rank > 0 to enable) ---
+lora:
+  rank: 0                                         # LoRA rank (0 = disabled, 8-64 typical)
+  alpha: 16                                       # LoRA alpha
+  dropout: 0.0                                    # LoRA dropout
+  target_modules: "all-linear"                    # Modules to apply LoRA
+
+# --- Checkpointing ---
+checkpoint:
+  save_path: "./checkpoint/reward_model"
+  save_steps: -1                                  # -1 = no intermediate saves
+  logging_steps: 1
+  eval_steps: -1                                  # -1 = evaluate once per epoch
+
+# --- Logging ---
+logging:
+  use_wandb: null                                 # Set to API key or "true" to enable
+  wandb_project: "openrlhf_train_rm"
+  use_tensorboard: null                           # Set to log directory path to enable
